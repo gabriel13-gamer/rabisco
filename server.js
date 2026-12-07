@@ -14,15 +14,15 @@ const boardView = b => ({ id: b.id, title: b.title, owner: b.owner, members: b.m
 
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 http.createServer(async (req, res) => {
-  if (!req.url.startsWith('/api')) { const f=path.join(__dirname,'public',req.url==='/'?'index.html':req.url.split('?')[0]); return fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':MIME[path.extname(f)]||'text/plain'});res.end(String(d).replace(/__PORT_8000__/g,''))}); }
+  if (!req.url.startsWith('/api')) { let rp='/';try{rp=decodeURIComponent(req.url.split('?')[0])}catch{} const PUB=path.join(__dirname,'public'); const f=path.join(PUB,rp==='/'?'index.html':rp); if(!f.startsWith(PUB+path.sep)){res.writeHead(403);return res.end()} return fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':MIME[path.extname(f)]||'text/plain'});res.end(String(d).replace(/__PORT_8000__/g,''))}); }
   const url = new URL(req.url, 'http://x'); const p = url.pathname.replace(/\/+$/, ''); const vid = req.headers['x-visitor-id'] || 'anon';
-  const me = db.users[vid]; const m = req.method;
+  const me = Object.prototype.hasOwnProperty.call(db.users, vid) ? db.users[vid] : undefined; const m = req.method;
   let r;
   try {
     if (p === '/api/me' && m === 'GET') return send(res, 200, { me: me ? pub(me) : null });
     if (p === '/api/me' && m === 'POST') {
       const { name } = await body(req); const nm = String(name || '').trim().slice(0, 24); if (!nm) return send(res, 400, { error: 'Nome em falta' });
-      if (!me) db.users[vid] = { id: uid(), name: nm, hue: Math.floor(Math.random() * 360), friends: [] }; else me.name = nm;
+      if (!me) { if (vid==='__proto__') return send(res,400,{error:'id'}); db.users[vid] = { id: uid(), name: nm, hue: Math.floor(Math.random() * 360), friends: [] }; } else me.name = nm;
       save(); return send(res, 200, { me: pub(db.users[vid]) });
     }
     // public widget endpoints
@@ -70,7 +70,7 @@ http.createServer(async (req, res) => {
         for (const o of ops || []) {
           if (o.type === 'pts') {
             let s = b.strokes[o.id];
-            if (!s) { if (!o.meta) continue; s = b.strokes[o.id] = { id: o.id, by: me.id, ...o.meta, pts: [] }; }
+            if (!s) { if (!o.meta) continue; s = b.strokes[o.id] = { ...o.meta, id: o.id, by: me.id, pts: [] }; }
             if (s.by !== me.id) continue; s.pts.push(...o.pts); b.ops.push({ type: 'pts', id: o.id, meta: o.meta && { ...o.meta, by: me.id }, pts: o.pts });
           } else if (o.type === 'del') {
             const ids = (o.ids || []).filter(i => b.strokes[i]); ids.forEach(i => delete b.strokes[i]); if (ids.length) b.ops.push({ type: 'del', ids });
@@ -80,14 +80,14 @@ http.createServer(async (req, res) => {
       }
       if (act === 'widgets' && m === 'POST') {
         const w = await body(req); const id = rid(7); const rc = w.rect || {};
-        db.widgets[id] = { id, board: b.id, owner: me.id, name: String(w.name || 'Widget').slice(0, 30), rect: { x: +rc.x, y: +rc.y, w: Math.max(+rc.w, 1e-6), h: Math.max(+rc.h, 1e-6) }, bg: w.bg || '#ffffff', title: !!w.title, round: w.round !== false, boardTitle: b.title };
+        db.widgets[id] = { id, board: b.id, owner: me.id, name: String(w.name || 'Widget').slice(0, 30), rect: { x: +rc.x, y: +rc.y, w: Math.max(+rc.w, 1e-6), h: Math.max(+rc.h, 1e-6) }, bg: /^#[0-9a-f]{6}$/i.test(w.bg) ? w.bg : '#ffffff', title: !!w.title, round: w.round !== false, boardTitle: b.title };
         save(); return send(res, 200, { widget: db.widgets[id] });
       }
     }
     if ((r = p.match(/^\/api\/widgets\/(\w+)$/))) {
       const w = db.widgets[r[1]]; if (!w || w.owner !== me.id) return send(res, 404, {});
       if (m === 'DELETE') { delete db.widgets[w.id]; save(); return send(res, 200, {}); }
-      if (m === 'PATCH') { const d = await body(req); Object.assign(w, { name: String(d.name ?? w.name).slice(0, 30), bg: d.bg ?? w.bg, title: d.title ?? w.title, round: d.round ?? w.round }); save(); return send(res, 200, { widget: w }); }
+      if (m === 'PATCH') { const d = await body(req); Object.assign(w, { name: String(d.name ?? w.name).slice(0, 30), bg: /^#[0-9a-f]{6}$/i.test(d.bg) ? d.bg : w.bg, title: d.title ?? w.title, round: d.round ?? w.round }); save(); return send(res, 200, { widget: w }); }
     }
     send(res, 404, { error: 'Not found' });
   } catch (e) { console.error(e); send(res, 500, { error: 'Erro' }); }
