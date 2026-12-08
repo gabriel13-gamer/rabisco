@@ -46,6 +46,9 @@ a{color:inherit;text-decoration:none}
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--mute);font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .card h2 .n{color:var(--ink);background:var(--paper);border-radius:999px;padding:2px 8px;font-size:12px;letter-spacing:0}
 .hint{font-size:13px;color:var(--mute);line-height:1.55}
+.wk{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:#fff;border-radius:14px;padding:11px 14px;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;box-shadow:0 10px 30px rgba(29,34,48,.28);transition:opacity .4s,transform .4s}
+.wk.out{opacity:0;transform:translateY(10px);pointer-events:none}
+.wk b{flex:0 0 auto;color:#fff}
 .av{width:32px;height:32px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-weight:700;font-size:13px;flex:none;box-shadow:inset 0 0 0 1.5px #00000010}
 .avs{display:flex}.avs .av+.av{margin-left:-9px}
 .av.wrapav{width:44px;height:44px;font-size:17px}
@@ -287,6 +290,8 @@ function normDB(d){
   d.gallery=Array.isArray(d.gallery)?d.gallery.filter(g=>g&&g.id):[];
   return d;
 }
+let storeOK=true;
+try{localStorage.setItem('rabisco.probe','1');localStorage.removeItem('rabisco.probe')}catch(e){storeOK=false}
 function loadDB(){
   try{
     const raw=localStorage.getItem(KEY);
@@ -299,6 +304,12 @@ function saveNow(){
   catch(e){if(!quotaWarned){quotaWarned=true;toast('O telemóvel está sem espaço. Apaga desenhos antigos da galeria.',5000)}}
 }
 function persist(now){clearTimeout(saveT);if(now)saveNow();else saveT=setTimeout(saveNow,350)}
+function storageNotice(){
+  if(storeOK||document.getElementById('wk'))return;
+  const d=document.createElement('div');d.id='wk';d.className='wk';
+  d.innerHTML='<b>Só neste ecrã</b><span>Este enquadramento não deixa guardar nada. Abre <u>o link da app</u> directamente no browser para os desenhos e amigos ficarem contigo.</span>';
+  document.body.appendChild(d);setTimeout(()=>d.classList.add('out'),9000);
+}
 const me=()=>DB.me;
 function authorOf(id){
   if(id===me().id)return {id:me().id,name:me().name||'Tu',hue:me().hue};
@@ -474,6 +485,7 @@ function route(){
   if(m)boardView(m[1]); else homeView();
 }
 addEventListener('hashchange',route);
+addEventListener('load',storageNotice);
 addEventListener('beforeunload',()=>{if(DB)saveNow()});
 
 function welcome(){
@@ -521,7 +533,7 @@ function homeView(){
           </div>
         </div>
         <div class="card">
-          <h2>Amigos <span class="n">${b.friends.length}</span></h2>
+          <h2>Amigos <span class="n" id="fcount">${b.friends.length}</span></h2>
           <div class="addf"><input class="in" id="fid" placeholder="ID do amigo" maxlength="14" autocomplete="off" spellcheck="false"><button id="addf" aria-label="Adicionar amigo">${ic(SVG.plus)}</button></div>
           <div class="list" id="flist"></div>
         </div>
@@ -574,6 +586,7 @@ function homeView(){
 
   function drawFriends(){
     const el=$('#flist');if(!el)return;
+    const cnt=$('#fcount');if(cnt)cnt.textContent=DB.friends.length;
     if(!DB.friends.length){el.innerHTML=`<div class="empty" style="margin-top:10px">Adiciona o ID de um amigo. Quando estiverem os dois com a app aberta, conseguem desenhar juntos.</div>`;return}
     el.innerHTML=DB.friends.map(f=>`<div class="item" data-id="${f.id}">
         ${avatar({name:f.name||'?',hue:f.hue})}
