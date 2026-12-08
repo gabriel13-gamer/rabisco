@@ -86,6 +86,23 @@ iOS notes:
   Remove it and use HTTPS-only if you ever ship to the App Store, review may ask.
 - `ios/App/Pods` is not committed; `pod install` (or `npx cap sync ios`) creates it.
 
+## Free iPhone install (no developer account)
+
+Apple only installs signed apps, so there is no plain "download and tap" for iOS. The
+free path is sideloading: `.github/workflows/ios-ipa.yml` builds an unsigned `.ipa` on a
+macOS runner (Actions > iOS unsigned IPA > Run workflow, or every push to `native-app`),
+and you sign it with your own Apple ID on your computer.
+
+1. Download `Rabisco-1.0.0-ios-unsigned.ipa` from the release.
+2. Install Sideloadly (Windows/macOS) or AltStore, plug the iPhone in with a cable.
+3. Drop the `.ipa` in, enter your Apple ID, start. The app appears on the home screen.
+4. iPhone: Settings > General > VPN & Device Management > trust your Apple ID.
+   iOS 16+ also needs Settings > Privacy & Security > Developer Mode > on, then reboot.
+5. The signature lasts 7 days and allows 3 sideloaded apps; re-run Sideloadly to renew.
+   Never use a paid Apple ID you care about for this; a free/secondary one is fine.
+
+Computer-free option is TestFlight, which needs the paid Apple Developer account ($99/yr).
+
 ## Icons and splash
 
 `resources/make-assets.py` draws the app icon and splash from the same mark as the web
