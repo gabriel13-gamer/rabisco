@@ -6,6 +6,14 @@
 <title>Rabisco — desenha com os amigos</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rabisco">
+<meta name="theme-color" content="#f5f0e6">
+<link rel="icon" href="icon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>/* Manifesto desde o primeiro instante: na página de um widget é o manifesto
+   desse widget, para "Adicionar ao ecrã inicial" criar um atalho só do widget. */
+(function(){var m=(location.hash.slice(1)||'').match(/^\/w\/(\w+)/);var l=document.createElement('link');l.id='mf';l.rel='manifest';
+l.href=m?'__PORT_8000__/api/w/'+m[1]+'/manifest.webmanifest?o='+encodeURIComponent(location.origin):'manifest.json';document.head.appendChild(l)})();</script>
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700,900&display=swap" rel="stylesheet">
 <style>
@@ -95,6 +103,10 @@ h2{font-size:15px;font-weight:900;letter-spacing:.01em;margin-bottom:12px;displa
 .pv canvas{width:min(220px,60vw);aspect-ratio:1;box-shadow:var(--sh)}
 .chk{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:var(--paper);margin-top:6px;font-size:14px;cursor:pointer}
 .chk input{accent-color:var(--ink);width:18px;height:18px}
+.wide{width:100%;justify-content:center;padding:14px 18px;font-size:15px;margin-top:16px}
+.how{margin-top:16px;background:var(--paper);border-radius:14px;padding:14px 16px}
+.how>b{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.how .steps{margin-top:6px}
 .steps{font-size:13px;line-height:1.55;color:var(--mute);margin-top:12px;padding-left:18px}
 .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;z-index:40;animation:fi .2s}
 /* widget page */
@@ -111,8 +123,18 @@ h2{font-size:15px;font-weight:900;letter-spacing:.01em;margin-bottom:12px;displa
 const API='__PORT_8000__';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Identidade do dispositivo: sem isto, todos os visitantes caíam no mesmo
+// utilizador "anon" do servidor e os amigos nunca se conseguiam adicionar.
+const VID=(()=>{
+  try{const k='rabisco.vid';let v=localStorage.getItem(k);
+    if(!v){v=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem(k,v)}
+    return v;
+  }catch{return 'tmp-'+Date.now().toString(36)+Math.random().toString(36).slice(2)}
+})();
 async function api(path,method='GET',data){
-  const r=await fetch(API+'/api'+path,{method,headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined});
+  const h={'x-visitor-id':VID};if(data)h['Content-Type']='application/json';
+  const sep=path.includes('?')?'&':'?';
+  const r=await fetch(API+'/api'+path+sep+'v='+encodeURIComponent(VID),{method,headers:h,body:data?JSON.stringify(data):undefined});
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw Object.assign(new Error(j.error||'Erro'),{status:r.status});
   return j;
@@ -177,11 +199,27 @@ function applyOps(map,ops){
 
 /* ---------- router ---------- */
 let ME=null,cleanup=null;
+// Cada widget tem o seu próprio manifesto no servidor: assim "Adicionar ao
+// ecrã inicial" a partir do widget cria um atalho que abre só o widget.
+// Na app inteira volta o manifesto normal.
+let WID=null,deferred=null,deferredWid=null;
+const APPLE=()=>document.querySelector('meta[name="apple-mobile-web-app-title"]');
+function setManifest(href,wid){
+  WID=wid||null;
+  const l=document.getElementById('mf');if(l)l.remove();
+  if(!href)return;
+  const n=document.createElement('link');n.id='mf';n.rel='manifest';n.href=href;document.head.appendChild(n);
+}
+const widgetManifest=id=>API+'/api/w/'+id+'/manifest.webmanifest?o='+encodeURIComponent(location.origin);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;deferredWid=WID});
+addEventListener('appinstalled',()=>{deferred=null;deferredWid=null});
 async function route(){
   if(cleanup){cleanup();cleanup=null}
   document.querySelectorAll('.ov,.toast').forEach(e=>e.remove());
+  if(APPLE())APPLE().content='Rabisco';
   const h=location.hash.slice(1)||'/';let m;
-  if(m=h.match(/^\/w\/(\w+)/))return widgetPage(m[1]);
+  if(m=h.match(/^\/w\/(\w+)(?:\?(.*))?$/)){setManifest(widgetManifest(m[1]),m[1]);return widgetPage(m[1],/[?&]n=1/.test(m[2]?'?'+m[2]:''))}
+  setManifest('manifest.json');
   try{ME=(await api('/me')).me}catch{}
   if(!ME)return welcome();
   if(m=h.match(/^\/b\/(\w+)/))return boardPage(m[1]);
@@ -224,7 +262,7 @@ function home(){
     $('#addf').onsubmit=async e=>{e.preventDefault();try{const r=await api('/friends','POST',{id:$('#fid').value});toast(r.friend.name+' adicionado');load()}catch(x){toast(x.message)}};
     $('#newb').onclick=()=>newBoard(s);
     document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>location.hash='/b/'+b.dataset.b);
-    document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>widgetShare(s.widgets.find(w=>w.id===b.dataset.add)));
+    document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>location.hash='/w/'+b.dataset.add+'?n=1');
     document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{await api('/widgets/'+b.dataset.del,'DELETE');load()});
     document.querySelectorAll('canvas[data-w]').forEach(async cv=>{
       const w=s.widgets.find(x=>x.id===cv.dataset.w);cv.onclick=()=>location.hash='/w/'+w.id;
@@ -244,17 +282,33 @@ function newBoard(s){
   $('#bt',o).focus();$('#c',o).onclick=o.close;
   $('#ok',o).onclick=async()=>{const invite=[...o.querySelectorAll('input[type=checkbox]:checked')].map(i=>i.value);const r=await api('/boards','POST',{title:$('#bt',o).value||'Tela sem nome',invite});o.close();location.hash='/b/'+r.board.id};
 }
-function widgetShare(w){
+function installSheet(w){
   const link=baseUrl()+'#/w/'+w.id;
-  const o=modal(`<h3>Adicionar ao ecrã inicial</h3><p class="hint">O widget mostra a parte que escolheste e atualiza sozinho quando alguém desenha.</p>
-  <div class="field"><label>Ligação do widget</label><div class="row"><input class="in" readonly value="${esc(link)}" id="lk"><button class="btn sm" id="cp">Copiar</button></div></div>
-  <ol class="steps"><li>Abre a ligação no telemóvel.</li><li>iPhone: Partilhar, depois Adicionar ao ecrã principal.</li><li>Android: menu ⋮, depois Adicionar ao ecrã inicial.</li></ol>
-  <div class="acts"><button class="btn ghost" id="op">Abrir widget</button><button class="btn" id="x">Feito</button></div>`);
-  $('#cp',o).onclick=()=>copy(link);$('#x',o).onclick=o.close;$('#op',o).onclick=()=>{o.close();location.hash='/w/'+w.id};
+  const can=!!deferred&&deferredWid===w.id;
+  const ua=navigator.userAgent;
+  const ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const android=/Android/i.test(ua);
+  const o=modal(`<h3>${esc(w.name)} no ecrã inicial</h3>
+  <p class="hint">O atalho abre só este widget, em ecrã inteiro, e atualiza-se sozinho quando alguém desenha.</p>
+  ${can?`<button class="btn acc wide" id="inst">Adicionar ao ecrã inicial</button>`
+  :ios?`<div class="how"><b>iPhone</b><ol class="steps"><li>Toca em Partilhar, na barra do Safari.</li><li>Escolhe <b>Adicionar ao ecrã principal</b>.</li><li>Toca em Adicionar.</li></ol></div>`
+  :android?`<div class="how"><b>Android (Chrome)</b><ol class="steps"><li>Abre o menu ⋮ no canto superior direito.</li><li>Toca em <b>Adicionar ao ecrã inicial</b>, ou em Instalar app.</li><li>Confirma.</li></ol></div>`
+  :`<div class="how"><b>No telemóvel</b><ol class="steps"><li>Abre esta ligação no Chrome do telemóvel.</li><li>Toca em ⋮ e depois em <b>Adicionar ao ecrã inicial</b>.</li></ol></div>`}
+  <p class="hint" style="margin-top:14px">Um bloco ao vivo, com o desenho sempre à vista, precisa de uma app de widgets como a AnyWidget e da ligação abaixo. Este atalho abre o widget ao tocar.</p>
+  <div class="acts">${ME?'<button class="btn ghost" id="bk">Voltar à app</button>':''}<button class="btn ghost" id="cp">Copiar ligação</button><button class="btn" id="x">Fechar</button></div>`);
+  $('#cp',o).onclick=()=>copy(link);$('#x',o).onclick=o.close;o.dismiss=true;
+  const bk=$('#bk',o);if(bk)bk.onclick=()=>{o.close();location.hash='/'};
+  const b=$('#inst',o);
+  if(b)b.onclick=async()=>{
+    b.disabled=true;
+    try{deferred.prompt();const {outcome}=await deferred.userChoice;deferred=null;deferredWid=null;o.close();
+      toast(outcome==='accepted'?'Widget adicionado ao ecrã inicial':'Ficou para a próxima');
+    }catch{b.disabled=false;toast('Usa o menu do navegador para adicionar')}
+  };
 }
 
 /* ---------- widget page ---------- */
-async function widgetPage(id){
+async function widgetPage(id,novo){
   $('#app').innerHTML='<div id="wv"><canvas></canvas><div class="wt"></div></div>';
   let alive=true;cleanup=()=>{alive=false};
   let d;try{d=await fetch(API+'/api/w/'+id).then(r=>{if(!r.ok)throw 0;return r.json()})}catch{$('#app').innerHTML='<div class="hero"><h1>Widget não encontrado</h1></div>';return}
@@ -264,6 +318,8 @@ async function widgetPage(id){
     let tc=document.querySelector('meta[name=theme-color]');if(!tc){tc=document.createElement('meta');tc.name='theme-color';document.head.appendChild(tc)}tc.content=w.bg;};
   const paint=()=>renderRegion(cv,[...map.values()],w.rect,w.bg,w.round?24:12,0);
   setup();paint();addEventListener('resize',paint);
+  if(APPLE())APPLE().content=w.name;
+  if(novo)setTimeout(()=>installSheet(w),350);
   const prevCleanup=cleanup;cleanup=()=>{prevCleanup();removeEventListener('resize',paint)};
   (async function loop(){while(alive){await new Promise(r=>setTimeout(r,900));if(!alive)break;try{const r=await fetch(API+'/api/w/'+id+'/since?n='+seq).then(r=>r.json());if(r.ops&&r.ops.length){applyOps(map,r.ops);seq=r.seq;}w=r.widget||w;setup();paint()}catch{}}})();
 }
@@ -465,7 +521,7 @@ async function boardPage(id){
     $('#bgc',o).oninput=e=>{cfg.bg=e.target.value;o.querySelectorAll('[data-bg]').forEach(x=>x.classList.remove('on'));paint()};
     $('#wt',o).onchange=e=>{cfg.title=e.target.checked;paint()};$('#wr',o).onchange=e=>{cfg.round=e.target.checked;paint()};
     $('#c',o).onclick=o.close;
-    $('#ok',o).onclick=async()=>{try{const r=await api(`/boards/${id}/widgets`,'POST',{name:cfg.name||'Widget',rect,bg:cfg.bg,title:cfg.title,round:cfg.round});o.close();endSel();widgetShare(r.widget);}catch(x){toast(x.message)}};
+    $('#ok',o).onclick=async()=>{try{const r=await api(`/boards/${id}/widgets`,'POST',{name:cfg.name||'Widget',rect,bg:cfg.bg,title:cfg.title,round:cfg.round});o.close();endSel();location.hash='/w/'+r.widget.id+'?n=1';}catch(x){toast(x.message)}};
   }
 
   cleanup=()=>{alive=false;clearInterval(memIv);removeEventListener('resize',resize);removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);removeEventListener('keydown',kd);removeEventListener('keyup',ku)};

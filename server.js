@@ -15,7 +15,7 @@ const boardView = b => ({ id: b.id, title: b.title, owner: b.owner, members: b.m
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 http.createServer(async (req, res) => {
   if (!req.url.startsWith('/api')) { let rp='/';try{rp=decodeURIComponent(req.url.split('?')[0])}catch{} const PUB=path.join(__dirname,'public'); const f=path.join(PUB,rp==='/'?'index.html':rp); if(!f.startsWith(PUB+path.sep)){res.writeHead(403);return res.end()} return fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':MIME[path.extname(f)]||'text/plain'});res.end(String(d).replace(/__PORT_8000__/g,''))}); }
-  const url = new URL(req.url, 'http://x'); const p = url.pathname.replace(/\/+$/, ''); const vid = req.headers['x-visitor-id'] || 'anon';
+  const url = new URL(req.url, 'http://x'); const p = url.pathname.replace(/\/+$/, ''); const vid = url.searchParams.get('v') || req.headers['x-visitor-id'] || 'anon';
   const me = Object.prototype.hasOwnProperty.call(db.users, vid) ? db.users[vid] : undefined; const m = req.method;
   let r;
   try {
