@@ -21,9 +21,22 @@ browser talks to the same origin it was loaded from.
 
 ### Hosting
 
-Any host that runs Node works (Render, Railway, Fly, a VPS, or `docker build -t rabisco .`
-+ `docker run -p 8000:8000 -v rabisco-data:/data rabisco`). Use **HTTPS** if you can —
-the native app accepts `http://` too, but only for local networks.
+The native app needs one public HTTPS address — that is what makes "draw with friends"
+work across phones. It is set **once**, at build time, so nobody types a server address
+in the app:
+
+```bash
+cd app
+RABISCO_SERVER=https://your-service.onrender.com npm run sync   # bakes the URL into www/env.js
+```
+
+`render.yaml` deploys the server + web app on Render's free plan (New > Blueprint, or a
+manual Web Service with `node server.js`). Any Node host works: Railway, Fly, a VPS, or
+`docker build -t rabisco . && docker run -p 8000:8000 -v rabisco-data:/data rabisco`.
+
+Free tiers are fine for trying it, but they sleep when idle (first request is slow) and
+their disk is ephemeral — `data.json` can be wiped on restart, taking the boards with it.
+A paid instance with a disk, or a small VPS, keeps the drawings.
 
 > The native app calls the API cross-origin, so `server.js` sends CORS headers
 > (`Access-Control-Allow-Origin: *`, `x-visitor-id`, `OPTIONS`). If you run an older

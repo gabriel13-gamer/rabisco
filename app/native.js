@@ -27,7 +27,12 @@
   }
 
   var server = '';
-  try { server = norm(localStorage.getItem(KEY) || ''); } catch (e) {}
+  try {
+    server = norm(localStorage.getItem(KEY) || '');
+  } catch (e) {}
+  // servidor por omissão gravado no build (RABISCO_SERVER=... npm run build):
+  // assim ninguém tem de escrever o endereço na app.
+  if (!server && window.RABISCO_DEFAULT_SERVER) server = norm(window.RABISCO_DEFAULT_SERVER);
 
   window.RABISCO_API = server;
   window.RABISCO_WEB_BASE = server ? server + '/' : '';

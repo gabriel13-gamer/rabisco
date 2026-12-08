@@ -1,0 +1,15 @@
+# Deploy do Rabisco no Render (https://render.com) — cria o servidor e a app web.
+# Blueprint: New > Blueprint > escolhe este repo. Sem o blueprint, cria um
+# "Web Service" à mão com Start Command: node server.js
+services:
+  - type: web
+    name: rabisco
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: echo "sem dependências"
+    startCommand: node server.js
+    healthCheckPath: /api/me
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
