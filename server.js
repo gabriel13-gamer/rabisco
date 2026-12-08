@@ -1,5 +1,5 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
-const PORT = 8000, FILE = path.join(__dirname, 'data.json');
+const PORT = +process.env.PORT || 8000, FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
 let db = { users: {}, boards: {}, widgets: {} };
 try { db = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
 let t; const save = () => { clearTimeout(t); t = setTimeout(() => fs.writeFile(FILE, JSON.stringify(db), () => {}), 400); };
@@ -14,6 +14,12 @@ const boardView = b => ({ id: b.id, title: b.title, owner: b.owner, members: b.m
 
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 http.createServer(async (req, res) => {
+  // CORS: a app nativa (Android/iOS) corre noutra origem e fala com este servidor.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-visitor-id');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Max-Age', '86400');
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (!req.url.startsWith('/api')) { let rp='/';try{rp=decodeURIComponent(req.url.split('?')[0])}catch{} const PUB=path.join(__dirname,'public'); const f=path.join(PUB,rp==='/'?'index.html':rp); if(!f.startsWith(PUB+path.sep)){res.writeHead(403);return res.end()} return fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':MIME[path.extname(f)]||'text/plain'});res.end(String(d).replace(/__PORT_8000__/g,''))}); }
   const url = new URL(req.url, 'http://x'); const p = url.pathname.replace(/\/+$/, ''); const vid = req.headers['x-visitor-id'] || 'anon';
   const me = Object.prototype.hasOwnProperty.call(db.users, vid) ? db.users[vid] : undefined; const m = req.method;

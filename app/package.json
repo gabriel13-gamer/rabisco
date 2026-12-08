@@ -1,0 +1,21 @@
+{
+  "name": "rabisco-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App nativa (Android/iOS) do Rabisco",
+  "scripts": {
+    "build": "bash build-www.sh",
+    "sync": "npm run build && cap sync",
+    "open:android": "npm run sync && cap open android",
+    "open:ios": "npm run sync && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
