@@ -352,6 +352,7 @@ async function peerOpen(){
   if(Live.peer&&!Live.peer.destroyed)return Live.peer;
   if(Live.starting)return Live.starting;
   Live.starting=(async()=>{
+   for(let attempt=0;attempt<4;attempt++){
     try{
       const Peer=await loadPeerJS();
       const p=new Peer('rabisco-'+me().id,{debug:0,config:{iceServers:[
@@ -372,9 +373,12 @@ async function peerOpen(){
       return p;
     }catch(e){
       console.warn('ligação direta indisponível',e&&e.type||e);
-      Live.starting=null;Live.peer=null;
-      return null;
+      /* ID ainda ocupado de uma sessão anterior: esperar e tentar de novo */
+      await new Promise(r=>setTimeout(r,e&&e.type==='unavailable-id'?4000:1500));
     }
+   }
+   Live.starting=null;Live.peer=null;
+   return null;
   })();
   return Live.starting;
 }
@@ -575,12 +579,12 @@ function homeView(){
   /* amigos */
   $('#addf').onclick=()=>{
     const id=parseId($('#fid').value);
-    if(id.length<6||id.length>12)return toast('O ID tem 8 caracteres');
+    if(id.length<6||id.length>12)return toast("O ID tem 8 caracteres (tens "+id.length+")");
     if(id===me().id)return toast('Esse ID é o teu');
     if(DB.friends.some(f=>f.id===id))return toast('Já está na lista');
     DB.friends.push({id,name:'',hue:200,added:Date.now(),seen:0});persist();
     $('#fid').value='';drawFriends();toast('Amigo adicionado — dá-lhe o teu ID também');
-    probeFriend(id).then(ok=>{const f=DB.friends.find(x=>x.id===id);if(f){if(ok)f.seen=Date.now();persist();drawFriends()}});
+    probeFriend(id).then(ok=>{const f=DB.friends.find(x=>x.id===id);if(f){if(ok){f.seen=Date.now();toast('Amigo ligado agora')}else toast('Adicionado. Ainda não está online — pede-lhe para abrir a app');persist();drawFriends()}});
   };
   $('#fid').addEventListener('keydown',e=>{if(e.key==='Enter')$('#addf').click()});
 
