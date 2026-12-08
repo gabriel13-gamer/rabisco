@@ -108,7 +108,7 @@ h2{font-size:15px;font-weight:900;letter-spacing:.01em;margin-bottom:12px;displa
 <body>
 <div id="app"></div>
 <script>
-const API='__PORT_8000__';
+const API=(window.RABISCO_API ?? '__PORT_8000__').replace(/\/$/,'');
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 async function api(path,method='GET',data){
@@ -121,7 +121,7 @@ const avatar=u=>`<span class="av" title="${esc(u.name)}" style="background:hsl($
 function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2200)}
 function modal(html){const o=document.createElement('div');o.className='ov';o.innerHTML=`<div class="md" role="dialog" aria-modal="true">${html}</div>`;document.body.appendChild(o);o.close=()=>o.remove();o.addEventListener('mousedown',e=>{if(e.target===o&&o.dismiss!==false)o.close()});return o}
 function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copiado'),()=>{const i=document.createElement('input');i.value=t;document.body.appendChild(i);i.select();try{document.execCommand('copy');toast('Copiado')}catch{toast(t)}i.remove()})}
-const baseUrl=()=>location.href.split('#')[0];
+const baseUrl=()=>window.RABISCO_WEB_BASE || location.href.split('#')[0];
 
 /* ---------- stroke rendering (shared) ---------- */
 function pathOf(ctx,p){

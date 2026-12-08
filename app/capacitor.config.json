@@ -1,0 +1,9 @@
+{
+  "appId": "app.rabisco",
+  "appName": "Rabisco",
+  "webDir": "www",
+  "backgroundColor": "#f5f0e6",
+  "android": { "backgroundColor": "#f5f0e6", "allowMixedContent": true },
+  "ios": { "backgroundColor": "#f5f0e6", "contentInset": "never" },
+  "server": { "androidScheme": "https", "cleartext": true }
+}
