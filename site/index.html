@@ -330,23 +330,48 @@ function avatar(u,cls=''){
    LIGAÇÃO DIRETA (PeerJS) — sem contas, sem servidor para configurar
    ========================================================================= */
 const Live={peer:null,starting:null,conns:new Map(),board:null,onInvite:null};
+/* Relé próprio (substitui o PeerJS): funciona também em dados móveis */
+const RELAY='__PORT_5000__';
 function loadPeerJS(){
   if(window.Peer)return Promise.resolve(window.Peer);
-  if(window.__peerjsP)return window.__peerjsP;
-  const srcs=['https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'];
-  window.__peerjsP=new Promise((res,rej)=>{
-    let i=0;
-    const next=()=>{
-      if(window.Peer)return res(window.Peer);
-      if(i>=srcs.length)return rej(new Error('sem rede'));
-      const s=document.createElement('script');s.src=srcs[i++];s.async=true;
-      s.onload=()=>res(window.Peer);
-      s.onerror=next;
-      document.head.appendChild(s);
-    };next();
-    setTimeout(()=>{if(!window.Peer)rej(new Error('tempo'))},9000);
-  });
-  return window.__peerjsP;
+  class Ev{constructor(){this._h={}}on(e,f){(this._h[e]=this._h[e]||[]).push(f);return this}off(e,f){this._h[e]=(this._h[e]||[]).filter(x=>x!==f);return this}emit(e,...a){(this._h[e]||[]).slice().forEach(f=>{try{f(...a)}catch(x){console.warn(x)}})}}
+  class Conn extends Ev{
+    constructor(p,peer,cid){super();this.p=p;this.peer=peer;this.cid=cid;this.open=false}
+    send(m){if(!this.open)return;this.p._tx(this.peer,{k:'d',cid:this.cid,m})}
+    close(){if(this.closed)return;this.closed=true;const was=this.open;this.open=false;if(was)this.p._tx(this.peer,{k:'x',cid:this.cid});this.p.conns.delete(this.cid);this.emit('close')}
+  }
+  window.Peer=class Peer extends Ev{
+    constructor(id){super();this.id=id;this.destroyed=false;this.conns=new Map();this._run=true;setTimeout(()=>this._loop(true),0)}
+    async _tx(to,m){try{const r=await fetch(RELAY+'/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:this.id,to,m})});return r.ok}catch{return false}}
+    async _loop(first){
+      let opened=false;
+      while(this._run){
+        try{
+          const r=await fetch(RELAY+'/api/poll?id='+encodeURIComponent(this.id)+(opened?'':'&q=1'),{cache:'no-store'});
+          if(!r.ok)throw 0;
+          if(!opened){opened=true;this.emit('open',this.id)}
+          const d=await r.json();for(const x of d.msgs||[])this._rx(x.from,x.m);
+        }catch{
+          if(!opened&&first){this.emit('error',{type:'network'});return}
+          await new Promise(r=>setTimeout(r,2000));
+        }
+      }
+    }
+    _rx(from,m){
+      if(m.k==='c'){const c=new Conn(this,from,m.cid);c.open=true;this.conns.set(m.cid,c);this._tx(from,{k:'a',cid:m.cid});this.emit('connection',c);c.emit('open')}
+      else if(m.k==='a'){const c=this.conns.get(m.cid);if(c&&!c.open){c.open=true;c.emit('open')}}
+      else if(m.k==='d'){const c=this.conns.get(m.cid);if(c)c.emit('data',m.m)}
+      else if(m.k==='x'){const c=this.conns.get(m.cid);if(c){c.open=false;c.closed=true;this.conns.delete(m.cid);c.emit('close')}}
+    }
+    connect(peer){
+      const cid=Math.random().toString(36).slice(2,10);const c=new Conn(this,peer,cid);this.conns.set(cid,c);
+      this._tx(peer,{k:'c',cid}).then(ok=>{if(!ok&&!c.open){this.conns.delete(cid);this.emit('error',{type:'peer-unavailable',message:'Could not connect to peer '+peer});c.emit('error',new Error('offline'))}});
+      return c;
+    }
+    reconnect(){}
+    destroy(){this._run=false;this.destroyed=true}
+  };
+  return Promise.resolve(window.Peer);
 }
 async function peerOpen(){
   if(Live.peer&&!Live.peer.destroyed)return Live.peer;
@@ -584,7 +609,8 @@ function homeView(){
     if(DB.friends.some(f=>f.id===id))return toast('Já está na lista');
     DB.friends.push({id,name:'',hue:200,added:Date.now(),seen:0});persist();
     $('#fid').value='';drawFriends();toast('Amigo adicionado — dá-lhe o teu ID também');
-    probeFriend(id).then(ok=>{const f=DB.friends.find(x=>x.id===id);if(f){if(ok){f.seen=Date.now();toast('Amigo ligado agora')}else toast('Adicionado. Ainda não está online — pede-lhe para abrir a app');persist();drawFriends()}});
+    (async()=>{let ok=false;for(let i=0;i<4&&!ok;i++){ok=await probeFriend(id);if(!ok)await new Promise(r=>setTimeout(r,3000))}
+      const f=DB.friends.find(x=>x.id===id);if(f){f.live=ok;if(ok){f.seen=Date.now();toast('Amigo ligado agora')}else toast('Adicionado. Ainda não está online — pede-lhe para abrir a app');persist();drawFriends()}})();
   };
   $('#fid').addEventListener('keydown',e=>{if(e.key==='Enter')$('#addf').click()});
 
@@ -659,7 +685,7 @@ function homeView(){
     await Promise.all(DB.friends.map(async f=>{const ok=await probeFriend(f.id);f.live=ok}));
     saveNow();
     const el=$('#flist');if(el)$$('.item',el).forEach(it=>{const f=DB.friends.find(x=>x.id===it.dataset.id);const d=$('.dot',it);if(f&&d)d.classList.toggle('on',!!f.live)});
-  },25000);
+  },8000);
   routeCleanup=()=>{alive=false;clearInterval(iv)};
 }
 
